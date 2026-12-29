@@ -1,0 +1,88 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dompetku">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><title>Dompetku</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f0;--card:#fff;--ink:#17332d;--mut:#5d716b;--line:#d5dfdb;--in:#0b7a5a;--out:#b23a5b;--acc:#234e70}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1d1a;--card:#182a26;--ink:#e6f0ec;--mut:#9cb0a9;--line:#2c433d;--in:#5fd0a8;--out:#f08aa6;--acc:#8cbbe0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);max-width:520px;margin:auto}
+h2{font-size:18px;margin:26px 0 8px}.big{font:700 38px/1.1 ui-rounded,-apple-system,sans-serif}.mut{color:var(--mut);font-size:14px}
+.box{background:var(--card);border-radius:14px;padding:14px}.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.form{display:grid;gap:8px}button{font-weight:600}.main{background:var(--acc);color:var(--bg);border:0}
+.in{color:var(--in)}.out{color:var(--out)}.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--acc)}
+.pct{width:72px}small{color:var(--mut)}
+</style></head><body>
+<label class="mut">Bulan <input type="month" id="bulan"></label>
+<p class="mut" style="margin:14px 0 0">Saldo bulan ini</p><div class="big" id="saldo"></div>
+<div class="mut">Masuk <b class="in" id="tin"></b>, keluar <b class="out" id="tout"></b></div>
+
+<h2>Catat transaksi</h2>
+<div class="box form">
+<select id="jenis"><option value="in">Uang masuk</option><option value="out">Uang keluar</option></select>
+<select id="kat"></select>
+<input id="nom" inputmode="numeric" placeholder="Nominal (Rp)">
+<input id="ket" placeholder="Keterangan, misal: dari Kak Rina">
+<input type="date" id="tgl"><button class="main" id="simpan">Simpan transaksi</button></div>
+
+<h2>Cicilan bulanan</h2>
+<div class="box"><div id="cic"></div>
+<div class="form" style="margin-top:8px"><input id="cn" placeholder="Nama cicilan"><input id="cv" inputmode="numeric" placeholder="Per bulan (Rp)"><button id="cadd">Tambah cicilan</button></div></div>
+
+<h2>Jatah setelah cicilan</h2>
+<div class="box"><div class="mut" id="sisa"></div><div id="jatah"></div><div class="mut" id="total"></div></div>
+
+<h2>Riwayat</h2><div class="box" id="riw"></div>
+
+<h2>Cadangan data</h2>
+<div class="box form"><button id="exp">Simpan file cadangan</button><label class="mut">Pulihkan dari cadangan <input type="file" id="imp" accept=".json"></label></div>
+
+<script>
+const $=i=>document.getElementById(i),KEY='dompetku';
+const KAT={in:['Gaji','Incentive','Dari perorangan','Lainnya'],out:['Cicilan','Menabung','Makan','Jajan','Lainnya']};
+let D={tx:[],cic:[],pct:{Menabung:30,Makan:40,Jajan:15,Lainnya:15}};
+try{const s=localStorage.getItem(KEY);if(s)D=JSON.parse(s)}catch(e){alert('Data tersimpan tidak bisa dibaca.')}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('Gagal menyimpan. Jangan pakai mode Private.')}};
+const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
+const num=v=>+String(v).replace(/\D/g,'')||0;
+function el(t,txt,c){const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;return e}
+function row(a,b){const r=el('div',null,'row');r.append(a,b);return r}
+function del(label,fn){const b=el('button','Hapus');b.setAttribute('aria-label','Hapus '+label);b.onclick=()=>{if(confirm('Hapus '+label+'?')){fn();save();render()}};return b}
+function kats(){$('kat').replaceChildren(...KAT[$('jenis').value].map(k=>el('option',k)))}
+function render(){
+ const tx=D.tx.filter(t=>t.tgl.startsWith($('bulan').value));
+ const sum=f=>tx.filter(f).reduce((a,t)=>a+t.n,0);
+ const i=sum(t=>t.j=='in'),o=sum(t=>t.j=='out');
+ $('saldo').textContent=rp(i-o);$('tin').textContent=rp(i);$('tout').textContent=rp(o);
+ const rencana=D.cic.reduce((a,c)=>a+c.n,0),bayar=sum(t=>t.k=='Cicilan'),pot=Math.max(rencana,bayar),sisa=i-pot;
+ $('cic').replaceChildren(...D.cic.map((c,x)=>{const g=el('span');
+  const p=el('button','Bayar');p.onclick=()=>{if(confirm('Catat pembayaran '+c.nama+' '+rp(c.n)+'?')){D.tx.push({j:'out',k:'Cicilan',n:c.n,ket:c.nama,tgl:$('tgl').value});save();render()}};
+  g.append(p,' ',del(c.nama,()=>D.cic.splice(x,1)));
+  const lunas=tx.some(t=>t.k=='Cicilan'&&t.ket==c.nama);if(lunas)p.disabled=true,p.textContent='Lunas';
+  return row(el('span',c.nama+', '+rp(c.n)),g)}));
+ $('sisa').textContent=sisa>0?'Pemasukan dikurangi cicilan '+rp(pot)+' = '+rp(sisa):'Belum ada sisa untuk dibagi. Catat pemasukan dulu (cicilan: '+rp(pot)+').';
+ $('jatah').replaceChildren(...Object.keys(D.pct).map(k=>{
+  const jatah=Math.max(sisa,0)*D.pct[k]/100,pakai=sum(t=>t.j=='out'&&t.k==k),w=el('div',null,'row'),info=el('div');
+  info.style.flex=1;const inp=el('input',null,'pct');inp.type='number';inp.min=0;inp.max=100;inp.value=D.pct[k];inp.setAttribute('aria-label','Persen '+k);
+  inp.onchange=()=>{D.pct[k]=Math.min(100,Math.max(0,+inp.value||0));save();render()};
+  const bar=el('div',null,'bar'),f=el('i');f.style.width=Math.min(100,jatah?pakai/jatah*100:pakai?100:0)+'%';if(pakai>jatah&&k!='Menabung')f.style.background='var(--out)';bar.append(f);
+  const status=k=='Menabung'?'ditabung '+rp(pakai)+' dari target '+rp(jatah):(pakai>jatah?'lewat '+rp(pakai-jatah):'sisa '+rp(jatah-pakai)+' dari '+rp(jatah));
+  info.append(el('b',k),el('br'),el('small',status),bar);w.append(info,inp,el('span','%'));return w}));
+ const t=Object.values(D.pct).reduce((a,b)=>a+b,0);$('total').textContent='Total '+t+'%'+(t==100?'':', sebaiknya pas 100%');
+ const list=[...tx].sort((a,b)=>b.tgl.localeCompare(a.tgl));
+ $('riw').replaceChildren(...(list.length?list.map(t=>{const a=el('div');a.append(el('b',(t.j=='in'?'+':'-')+rp(t.n),t.j),el('br'),el('small',[t.tgl,t.k,t.ket].filter(Boolean).join(', ')));
+  return row(a,del('transaksi ini',()=>D.tx.splice(D.tx.indexOf(t),1)))}):[el('div','Belum ada transaksi bulan ini.','mut')]));
+}
+const now=new Date(),today=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('tgl').value=today;$('bulan').value=today.slice(0,7);
+$('jenis').onchange=kats;$('bulan').onchange=render;
+$('simpan').onclick=()=>{const n=num($('nom').value),tgl=$('tgl').value;if(!n||!tgl)return alert('Isi nominal dan tanggal dulu.');
+ D.tx.push({j:$('jenis').value,k:$('kat').value,n,ket:$('ket').value.trim(),tgl});$('nom').value=$('ket').value='';$('bulan').value=tgl.slice(0,7);save();render()};
+$('cadd').onclick=()=>{const nama=$('cn').value.trim(),n=num($('cv').value);if(!nama||!n)return alert('Isi nama dan nominal cicilan.');D.cic.push({nama,n});$('cn').value=$('cv').value='';save();render()};
+$('exp').onclick=async()=>{const f=new File([JSON.stringify(D)],'dompetku-'+today+'.json',{type:'application/json'});
+ if(navigator.canShare&&navigator.canShare({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+ const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
+$('imp').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.tx||!d.cic||!d.pct)throw 0;if(confirm('Ganti semua data dengan cadangan ini?')){D=d;save();render()}}catch(x){alert('File cadangan tidak valid.')}};
+kats();render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
